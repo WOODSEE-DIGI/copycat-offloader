@@ -4,10 +4,12 @@ A native macOS app for securely offloading DJI camera footage. It copies video f
 
 ## Features
 
-- Select a source folder (recursively finds `mp4`, `mov`, `m4v`, `avi`, `mkv`, `dvh`) or pick individual videos
+- Select a source folder — **every** file inside is copied, including camera sidecar files such as `.SRT` subtitles, `.WAV` audio, thumbnails, and flight logs. Subfolder structure is preserved.
+- Or pick individual videos; companion files that share a video's basename are picked up automatically
 - Choose a destination folder, with the last five destinations remembered
 - Files are copied into a `YYYY-MM-DD` subfolder of the destination
 - MD5 hash of the source and of the copy are compared; mismatches are reported
+- **Resumable offloads:** files whose name and byte size already exist anywhere in the destination are reported as skipped instead of being copied again. Re-selecting the same folder therefore only copies the files that failed or are missing. Use the "Skip files already offloaded" checkbox to turn this off.
 - Chunked copy with live per-file progress, transfer speed, and average speed
 - Pause, resume, and cancel controls
 - Results list with file size, MD5 hash, and any errors

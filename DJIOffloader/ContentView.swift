@@ -22,6 +22,10 @@ struct ContentView: View {
 
                     Divider()
 
+                    if !viewModel.sourceFiles.isEmpty {
+                        resumeStatusView
+                    }
+
                     offloadButton
 
                     if viewModel.isProcessing || viewModel.currentPhase == "Complete" || viewModel.currentPhase == "Cancelled" {
@@ -38,6 +42,10 @@ struct ContentView: View {
             .frame(minWidth: 650, minHeight: 750)
             .onAppear {
                 viewModel.loadRecentDestinations()
+                viewModel.destinationPathChanged()
+            }
+            .onChange(of: viewModel.destinationPath) { _, _ in
+                viewModel.destinationPathChanged()
             }
         }
     }
@@ -52,7 +60,7 @@ struct ContentView: View {
                 .font(.title2)
                 .fontWeight(.semibold)
 
-            Text("Securely offload and verify your DJI footage with MD5 checksums")
+            Text("Offload your DJI footage and its sidecar files, verifying every copy with MD5")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
@@ -148,6 +156,30 @@ struct ContentView: View {
                     }
                 }
                 .frame(maxHeight: 80)
+            }
+        }
+        .padding()
+        .background(Color(NSColor.textBackgroundColor))
+        .cornerRadius(12)
+    }
+
+    private var resumeStatusView: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle("Skip files already offloaded (name + size)", isOn: $viewModel.skipExistingFiles)
+                .toggleStyle(.checkbox)
+                .disabled(viewModel.isProcessing)
+                .onChange(of: viewModel.skipExistingFiles) { _, _ in
+                    viewModel.destinationPathChanged()
+                }
+
+            if viewModel.skipExistingFiles && viewModel.alreadyOffloadedCount > 0 {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.clockwise.circle.fill")
+                        .foregroundColor(.blue)
+                    Text("\(viewModel.alreadyOffloadedCount) of \(viewModel.selectedFileCount) files are already at the destination and will be skipped")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
             }
         }
         .padding()
@@ -313,12 +345,18 @@ struct ContentView: View {
 
                 Spacer()
 
-                let successCount = viewModel.results.filter(\.success).count
+                let skippedCount = viewModel.results.filter(\.wasSkipped).count
+                let copiedCount = viewModel.results.filter { $0.success && !$0.wasSkipped }.count
                 let failCount = viewModel.results.filter { !$0.success }.count
                 HStack(spacing: 12) {
-                    Label("\(successCount)", systemImage: "checkmark.circle.fill")
+                    Label("\(copiedCount)", systemImage: "checkmark.circle.fill")
                         .foregroundColor(.green)
                         .font(.caption)
+                    if skippedCount > 0 {
+                        Label("\(skippedCount)", systemImage: "arrow.clockwise.circle.fill")
+                            .foregroundColor(.blue)
+                            .font(.caption)
+                    }
                     if failCount > 0 {
                         Label("\(failCount)", systemImage: "xmark.circle.fill")
                             .foregroundColor(.red)
@@ -331,8 +369,8 @@ struct ContentView: View {
                 LazyVStack(alignment: .leading, spacing: 8) {
                     ForEach(viewModel.results, id: \.fileName) { result in
                         HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: result.success ? "checkmark.circle.fill" : "xmark.circle.fill")
-                                .foregroundColor(result.success ? .green : .red)
+                            Image(systemName: result.wasSkipped ? "arrow.clockwise.circle.fill" : result.success ? "checkmark.circle.fill" : "xmark.circle.fill")
+                                .foregroundColor(result.wasSkipped ? .blue : result.success ? .green : .red)
                                 .font(.title3)
 
                             VStack(alignment: .leading, spacing: 4) {
@@ -340,7 +378,11 @@ struct ContentView: View {
                                     .font(.caption)
                                     .lineLimit(1)
 
-                                if !result.success {
+                                if result.wasSkipped {
+                                    Text("Already offloaded — skipped")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                } else if !result.success {
                                     Text(result.error ?? "Unknown error")
                                         .font(.caption2)
                                         .foregroundColor(.red)
