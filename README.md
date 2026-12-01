@@ -1,19 +1,64 @@
-# DJI Camera Offloader
+<p align="center">
+  <img src="DJI-Camera-Offloader-Icon%20square.png" alt="DJI Camera Offloader app icon" width="200">
+</p>
 
-A native macOS app for securely offloading DJI camera footage. It copies video files to a dated destination folder and verifies every copy with an MD5 checksum, so you know your footage survived the transfer intact.
+<h1 align="center">DJI Camera Offloader</h1>
+
+**It works with any camera, any card, and any media — not just DJI.** The name is simply what the app was first built for. Point it at any folder and it will copy every file inside, whatever the brand or format: video, photos, audio, sidecars, or anything else. Every copy is verified with an MD5 checksum.
+
+A native macOS app for securely offloading media from a card or folder into a dated destination, with verification and resumable copies.
+
+## Why "DJI"?
+
+It started as a tool for offloading DJI camera footage, and the name stuck. The app itself is deliberately format-agnostic — it does not parse camera-specific metadata or restrict file types. If it's a file in a folder, it can be offloaded and verified. DJI footage (`.MP4`, `.WAV`, `.LRF`, subtitles, and other companion files) is simply the common case.
 
 ## Features
 
-- Select a source folder — **every** file inside is copied, including camera sidecar files such as `.SRT` subtitles, `.WAV` audio, thumbnails, and flight logs. Subfolder structure is preserved.
-- Or pick individual videos; companion files that share a video's basename are picked up automatically
-- Choose a destination folder, with the last five destinations remembered
-- Files are copied into a `YYYY-MM-DD` subfolder of the destination
-- MD5 hash of the source and of the copy are compared; mismatches are reported
-- **Resumable offloads:** files whose name and byte size already exist anywhere in the destination are reported as skipped instead of being copied again. Re-selecting the same folder therefore only copies the files that failed or are missing. Use the "Skip files already offloaded" checkbox to turn this off.
+- Select a source folder — **every** file inside is copied, regardless of camera, container, or extension. Camera sidecar files (`.SRT` subtitles, `.WAV` audio, thumbnails, flight logs, etc.) come along automatically, and subfolder structure is preserved.
+- Or pick individual files; companion files sharing a file's basename are picked up automatically.
+- Choose a destination folder, with the last five destinations remembered.
+- Files are copied into a `YYYY-MM-DD` subfolder of the destination.
+- MD5 hash of the source and of the copy are compared; mismatches are reported.
+- **Resumable offloads:** files whose name and byte size already exist anywhere in the destination are reported as skipped instead of being copied again. Re-selecting the same folder therefore only copies files that failed or are missing. Use the "Skip files already offloaded" checkbox to turn this off.
 - Folder scanning, destination indexing, MD5 hashing and chunked copying all run off the main thread. An in-app "Getting everything ready" graphic and per-phase explanations are shown instead of the macOS spinning beachball.
-- Chunked copy with live per-file progress, transfer speed, and average speed
-- Pause, resume, and cancel controls
-- Results list with file size, MD5 hash, and any errors
+- Chunked copy with live per-file progress, transfer speed, and average speed.
+- Pause, resume, and cancel controls.
+- Results list with file size, MD5 hash, and any errors.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center">
+      <a href="Screenshots/01.Start%20Screen.png"><img src="Screenshots/01.Start%20Screen.png" width="260" alt="Start screen"></a><br>
+      <b>Start screen</b>
+    </td>
+    <td align="center">
+      <a href="Screenshots/02.Start%20Screen%20source%20selected.png"><img src="Screenshots/02.Start%20Screen%20source%20selected.png" width="260" alt="Source folder selected"></a><br>
+      <b>Source folder selected</b>
+    </td>
+    <td align="center">
+      <a href="Screenshots/03.Offloading%20Files.png"><img src="Screenshots/03.Offloading%20Files.png" width="260" alt="Offloading files"></a><br>
+      <b>Offloading files</b>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <a href="Screenshots/04.Hashing%20files.png"><img src="Screenshots/04.Hashing%20files.png" width="260" alt="Hashing source"></a><br>
+      <b>Hashing source</b>
+    </td>
+    <td align="center">
+      <a href="Screenshots/05.Verification.png"><img src="Screenshots/05.Verification.png" width="260" alt="Verification"></a><br>
+      <b>Verification</b>
+    </td>
+    <td align="center">
+      <a href="Screenshots/06.Complete.png"><img src="Screenshots/06.Complete.png" width="260" alt="Complete"></a><br>
+      <b>Complete</b>
+    </td>
+  </tr>
+</table>
+
+Click any screenshot to open the full-size image.
 
 ## Requirements
 
