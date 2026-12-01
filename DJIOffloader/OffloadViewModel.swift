@@ -84,8 +84,7 @@ class OffloadViewModel: ObservableObject {
             var found: [OffloadSource] = []
             if let enumerator = fileManager.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey]) {
                 for case let fileURL as URL in enumerator {
-                    let name = fileURL.lastPathComponent
-                    guard !name.hasPrefix(".") else { continue }
+                    guard isOffloadableFile(fileURL), !isInExcludedDirectory(fileURL, relativeTo: url) else { continue }
                     found.append(makeSource(for: fileURL, from: url))
                 }
             }
@@ -149,6 +148,24 @@ class OffloadViewModel: ObservableObject {
 
     // MARK: - Duplicate detection
 
+    /// Directories and hidden files are not footage. The volume's `.fseventsd`,
+    /// `.Spotlight-V100`, `.Trashes` and macOS `.__MACOSX` metadata are excluded
+    /// by the path-component check below.
+    private func isOffloadableFile(_ url: URL) -> Bool {
+        guard !url.lastPathComponent.hasPrefix(".") else { return false }
+        return (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true
+    }
+
+    private func isInExcludedDirectory(_ url: URL, relativeTo root: URL) -> Bool {
+        let rootPath = root.standardizedFileURL.path
+        let path = url.standardizedFileURL.path
+        guard path.hasPrefix(rootPath + "/") else { return false }
+        let relative = String(path.dropFirst(rootPath.count + 1))
+        return relative.split(separator: "/").dropLast().contains { component in
+            component.hasPrefix(".") || component == "__MACOSX"
+        }
+    }
+
     private func makeSource(for url: URL, from root: URL) -> OffloadSource {
         let standardized = url.standardizedFileURL
         let rootPath = root.standardizedFileURL.path
@@ -159,7 +176,8 @@ class OffloadViewModel: ObservableObject {
         } else {
             relative = standardized.lastPathComponent
         }
-        let size = (try? standardized.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init) ?? 0
+        let values = try? standardized.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
+        let size = values?.fileSize.map(Int64.init) ?? 0
         return OffloadSource(
             url: standardized,
             relativePath: relative,
@@ -178,7 +196,7 @@ class OffloadViewModel: ObservableObject {
             let directory = url.deletingLastPathComponent()
             guard let contents = try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { continue }
             for candidate in contents where candidate.lastPathComponent != url.lastPathComponent {
-                guard !candidate.lastPathComponent.hasPrefix(".") else { continue }
+                guard isOffloadableFile(candidate) else { continue }
                 if candidate.deletingPathExtension().lastPathComponent == base {
                     result.insert(candidate.standardizedFileURL)
                 }
@@ -201,8 +219,8 @@ class OffloadViewModel: ObservableObject {
         }
         var files: [(name: String, size: Int64)] = []
         for case let fileURL as URL in enumerator {
+            guard isOffloadableFile(fileURL), !isInExcludedDirectory(fileURL, relativeTo: root) else { continue }
             let name = fileURL.lastPathComponent
-            guard !name.hasPrefix(".") else { continue }
             let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init) ?? 0
             files.append((name, size))
         }
