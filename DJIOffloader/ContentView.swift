@@ -22,11 +22,15 @@ struct ContentView: View {
 
                     Divider()
 
-                    if !viewModel.sourceFiles.isEmpty {
+                    if !viewModel.sourceFiles.isEmpty && !viewModel.isPreparing {
                         resumeStatusView
                     }
 
-                    offloadButton
+                    if viewModel.isPreparing {
+                        preparingView
+                    } else {
+                        offloadButton
+                    }
 
                     if viewModel.isProcessing || viewModel.currentPhase == "Complete" || viewModel.currentPhase == "Cancelled" {
                         progressView
@@ -187,6 +191,37 @@ struct ContentView: View {
         .cornerRadius(12)
     }
 
+    private var preparingView: some View {
+        VStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .stroke(Color.blue.opacity(0.25), lineWidth: 6)
+                    .frame(width: 62, height: 62)
+                ProgressView()
+                    .progressViewStyle(CircularProgressViewStyle(tint: .accentColor))
+                    .scaleEffect(1.7)
+            }
+
+            Text("Getting everything ready")
+                .font(.headline)
+
+            Text(viewModel.preparationMessage)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+
+            Text("This runs in the background, so the app stays responsive.")
+                .font(.caption2)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.vertical, 20)
+        .padding(.horizontal)
+        .frame(maxWidth: .infinity)
+        .background(Color(NSColor.textBackgroundColor))
+        .cornerRadius(12)
+    }
+
     private var offloadButton: some View {
         Button(action: {
             viewModel.startOffloading()
@@ -209,6 +244,19 @@ struct ContentView: View {
         .frame(maxWidth: 400)
     }
 
+    private var phaseExplanation: String {
+        switch viewModel.currentPhase {
+        case "Hashing source...":
+            return "Reading the whole file to build its MD5 checksum before copying — this is disk-intensive and happens before each transfer."
+        case "Copying...":
+            return "Writing the file in small chunks and measuring transfer speed."
+        case "Verifying...":
+            return "Hashing the copy and comparing it with the source checksum to confirm the file arrived intact."
+        default:
+            return "Working in the background — the app stays responsive while this runs."
+        }
+    }
+
     private var progressView: some View {
         VStack(spacing: 16) {
             HStack {
@@ -221,6 +269,13 @@ struct ContentView: View {
                 if viewModel.isProcessing {
                     controlButtons
                 }
+            }
+
+            if viewModel.isProcessing {
+                Text(phaseExplanation)
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             VStack(spacing: 8) {

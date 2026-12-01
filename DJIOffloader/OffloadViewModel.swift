@@ -31,15 +31,86 @@ struct OffloadSource: Identifiable, Sendable {
 private struct DestinationIndex {
     private var sizesByFileName: [String: Set<Int64>] = [:]
 
+    static var empty: DestinationIndex { DestinationIndex(files: []) }
+
     init(files: [(name: String, size: Int64)]) {
         for file in files {
             sizesByFileName[file.name, default: []].insert(file.size)
         }
     }
 
+    /// Built off the main thread so scanning a large archive never beachballs.
+    static func build(at path: String) -> DestinationIndex {
+        let root = URL(fileURLWithPath: path)
+        guard FileManager.default.fileExists(atPath: root.path),
+              let enumerator = FileManager.default.enumerator(
+                  at: root,
+                  includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey]
+              ) else {
+            return .empty
+        }
+        var files: [(name: String, size: Int64)] = []
+        for case let fileURL as URL in enumerator {
+            guard isOffloadableFile(fileURL), !isInExcludedDirectory(fileURL, relativeTo: root) else { continue }
+            let name = fileURL.lastPathComponent
+            let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init) ?? 0
+            files.append((name, size))
+        }
+        return DestinationIndex(files: files)
+    }
+
     func contains(fileName: String, size: Int64) -> Bool {
         sizesByFileName[fileName]?.contains(size) == true
     }
+}
+
+/// Directories and hidden files are not footage. Volume metadata such as
+/// `.fseventsd`, `.Spotlight-V100`, `.Trashes` and `__MACOSX` is excluded too.
+private func isOffloadableFile(_ url: URL) -> Bool {
+    guard !url.lastPathComponent.hasPrefix(".") else { return false }
+    return (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true
+}
+
+private func isInExcludedDirectory(_ url: URL, relativeTo root: URL) -> Bool {
+    let rootPath = root.standardizedFileURL.path
+    let path = url.standardizedFileURL.path
+    guard path.hasPrefix(rootPath + "/") else { return false }
+    let relative = String(path.dropFirst(rootPath.count + 1))
+    return relative.split(separator: "/").dropLast().contains { component in
+        component.hasPrefix(".") || component == "__MACOSX"
+    }
+}
+
+/// Snapshot an enumerator into an array. DirectoryEnumerator's iterator is not
+/// safe to use directly from an async context, so it is consumed synchronously.
+private func collectFiles(in folder: URL) -> [URL] {
+    guard let enumerator = FileManager.default.enumerator(
+        at: folder,
+        includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey]
+    ) else { return [] }
+    var result: [URL] = []
+    for case let url as URL in enumerator { result.append(url) }
+    return result
+}
+
+private func makeSource(for url: URL, from root: URL) -> OffloadSource {
+    let standardized = url.standardizedFileURL
+    let rootPath = root.standardizedFileURL.path
+    let path = standardized.path
+    let relative: String
+    if path.hasPrefix(rootPath + "/") {
+        relative = String(path.dropFirst(rootPath.count + 1))
+    } else {
+        relative = standardized.lastPathComponent
+    }
+    let values = try? standardized.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
+    let size = values?.fileSize.map(Int64.init) ?? 0
+    return OffloadSource(
+        url: standardized,
+        relativePath: relative,
+        fileName: standardized.lastPathComponent,
+        size: size
+    )
 }
 
 @MainActor
@@ -49,6 +120,8 @@ class OffloadViewModel: ObservableObject {
     @Published var recentDestinations: [String] = []
     @Published var isProcessing: Bool = false
     @Published var isPaused: Bool = false
+    @Published var isPreparing: Bool = false
+    @Published var preparationMessage: String = ""
     @Published var currentFile: Int = 0
     @Published var totalFiles: Int = 0
     @Published var currentFileName: String? = nil
@@ -67,6 +140,7 @@ class OffloadViewModel: ObservableObject {
     private var isCancelled = false
     private let chunkSize = 4 * 1024 * 1024
     private var sources: [OffloadSource] = []
+    private var indexTask: Task<Void, Never>?
 
     var selectedFileCount: Int { sources.count }
     var filesToCopyCount: Int { max(0, sources.count - alreadyOffloadedCount) }
@@ -80,18 +154,27 @@ class OffloadViewModel: ObservableObject {
         panel.allowsMultipleSelection = false
         panel.message = "Select a folder containing DJI footage (all files inside are included)"
 
-        if panel.runModal() == .OK, let url = panel.url {
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+
+        isPreparing = true
+        preparationMessage = "Reading folder contents and file sizes…"
+
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
             var found: [OffloadSource] = []
-            if let enumerator = fileManager.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey]) {
-                for case let fileURL as URL in enumerator {
-                    guard isOffloadableFile(fileURL), !isInExcludedDirectory(fileURL, relativeTo: url) else { continue }
-                    found.append(makeSource(for: fileURL, from: url))
-                }
+            for fileURL in collectFiles(in: folder) {
+                guard isOffloadableFile(fileURL), !isInExcludedDirectory(fileURL, relativeTo: folder) else { continue }
+                found.append(makeSource(for: fileURL, from: folder))
             }
             found.sort { $0.relativePath.localizedStandardCompare($1.relativePath) == .orderedAscending }
-            sources = found
-            sourceFiles = found.map(\.relativePath)
-            refreshAlreadyOffloadedCount()
+            let scanned = found
+
+            await MainActor.run {
+                self.sources = scanned
+                self.sourceFiles = scanned.map(\.relativePath)
+                self.isPreparing = false
+                self.refreshAlreadyOffloadedCount()
+            }
         }
     }
 
@@ -103,14 +186,14 @@ class OffloadViewModel: ObservableObject {
         panel.allowedContentTypes = [.movie, .video, .mpeg4Movie, .quickTimeMovie]
         panel.message = "Select video files"
 
-        if panel.runModal() == .OK {
-            let selected = panel.urls
-            let withSidecars = selected + sidecars(for: selected)
-            let unique = deduplicate(withSidecars)
-            sources = unique.map { makeSource(for: $0, from: $0.deletingLastPathComponent()) }
-            sourceFiles = sources.map(\.relativePath)
-            refreshAlreadyOffloadedCount()
-        }
+        guard panel.runModal() == .OK else { return }
+
+        let selected = panel.urls
+        let withSidecars = selected + sidecars(for: selected)
+        let unique = deduplicate(withSidecars)
+        sources = unique.map { makeSource(for: $0, from: $0.deletingLastPathComponent()) }
+        sourceFiles = sources.map(\.relativePath)
+        refreshAlreadyOffloadedCount()
     }
 
     func selectDestinationFolder() {
@@ -127,7 +210,7 @@ class OffloadViewModel: ObservableObject {
     }
 
     /// Rebuild the "already offloaded" preview after the destination or the
-    /// skip toggle changes. Safe to call repeatedly.
+    /// skip toggle changes. The scan runs in the background.
     func destinationPathChanged() {
         refreshAlreadyOffloadedCount()
     }
@@ -147,44 +230,6 @@ class OffloadViewModel: ObservableObject {
     }
 
     // MARK: - Duplicate detection
-
-    /// Directories and hidden files are not footage. The volume's `.fseventsd`,
-    /// `.Spotlight-V100`, `.Trashes` and macOS `.__MACOSX` metadata are excluded
-    /// by the path-component check below.
-    private func isOffloadableFile(_ url: URL) -> Bool {
-        guard !url.lastPathComponent.hasPrefix(".") else { return false }
-        return (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true
-    }
-
-    private func isInExcludedDirectory(_ url: URL, relativeTo root: URL) -> Bool {
-        let rootPath = root.standardizedFileURL.path
-        let path = url.standardizedFileURL.path
-        guard path.hasPrefix(rootPath + "/") else { return false }
-        let relative = String(path.dropFirst(rootPath.count + 1))
-        return relative.split(separator: "/").dropLast().contains { component in
-            component.hasPrefix(".") || component == "__MACOSX"
-        }
-    }
-
-    private func makeSource(for url: URL, from root: URL) -> OffloadSource {
-        let standardized = url.standardizedFileURL
-        let rootPath = root.standardizedFileURL.path
-        let path = standardized.path
-        let relative: String
-        if path.hasPrefix(rootPath + "/") {
-            relative = String(path.dropFirst(rootPath.count + 1))
-        } else {
-            relative = standardized.lastPathComponent
-        }
-        let values = try? standardized.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
-        let size = values?.fileSize.map(Int64.init) ?? 0
-        return OffloadSource(
-            url: standardized,
-            relativePath: relative,
-            fileName: standardized.lastPathComponent,
-            size: size
-        )
-    }
 
     /// Companion files (subtitles, audio, thumbnails, flight logs) share the
     /// video's basename. Pick them up so an individual-file offload keeps the
@@ -210,30 +255,22 @@ class OffloadViewModel: ObservableObject {
         return urls.filter { seen.insert($0.standardizedFileURL.path).inserted }
     }
 
-    private func destinationIndex() -> DestinationIndex {
-        guard !destinationPath.isEmpty else { return DestinationIndex(files: []) }
-        let root = URL(fileURLWithPath: destinationPath)
-        guard fileManager.fileExists(atPath: root.path),
-              let enumerator = fileManager.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey]) else {
-            return DestinationIndex(files: [])
-        }
-        var files: [(name: String, size: Int64)] = []
-        for case let fileURL as URL in enumerator {
-            guard isOffloadableFile(fileURL), !isInExcludedDirectory(fileURL, relativeTo: root) else { continue }
-            let name = fileURL.lastPathComponent
-            let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init) ?? 0
-            files.append((name, size))
-        }
-        return DestinationIndex(files: files)
-    }
-
     private func refreshAlreadyOffloadedCount() {
+        indexTask?.cancel()
         guard skipExistingFiles, !sources.isEmpty, !destinationPath.isEmpty else {
             alreadyOffloadedCount = 0
             return
         }
-        let index = destinationIndex()
-        alreadyOffloadedCount = sources.filter { index.contains(fileName: $0.fileName, size: $0.size) }.count
+        let snapshot = sources
+        let path = destinationPath
+        indexTask = Task.detached(priority: .utility) { [weak self] in
+            guard let self else { return }
+            let index = DestinationIndex.build(at: path)
+            let count = snapshot.filter { index.contains(fileName: $0.fileName, size: $0.size) }.count
+            await MainActor.run {
+                if !Task.isCancelled { self.alreadyOffloadedCount = count }
+            }
+        }
     }
 
     // MARK: - Controls
@@ -256,7 +293,44 @@ class OffloadViewModel: ObservableObject {
     func startOffloading() {
         guard !sources.isEmpty, !destinationPath.isEmpty else { return }
 
-        let destURL = URL(fileURLWithPath: destinationPath)
+        let snapshot = sources
+        let path = destinationPath
+        let shouldSkip = skipExistingFiles
+
+        isPreparing = true
+        preparationMessage = "Scanning destination for files already offloaded…"
+
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
+            let index = shouldSkip ? DestinationIndex.build(at: path) : .empty
+            var skippedResults: [OffloadResult] = []
+            var pendingSources: [OffloadSource] = []
+            for source in snapshot {
+                if shouldSkip, index.contains(fileName: source.fileName, size: source.size) {
+                    skippedResults.append(OffloadResult(
+                        fileName: source.relativePath,
+                        success: true,
+                        fileSize: source.size,
+                        md5Hash: "",
+                        error: nil,
+                        wasSkipped: true
+                    ))
+                } else {
+                    pendingSources.append(source)
+                }
+            }
+            let skipped = skippedResults
+            let pending = pendingSources
+
+            await MainActor.run {
+                self.isPreparing = false
+                self.beginCopy(skipped: skipped, pending: pending, destinationPath: path)
+            }
+        }
+    }
+
+    private func beginCopy(skipped: [OffloadResult], pending: [OffloadSource], destinationPath path: String) {
+        let destURL = URL(fileURLWithPath: path)
         let dateFormatter = DateFormatter()
         dateFormatter.dateFormat = "yyyy-MM-dd"
         let dateFolder = destURL.appendingPathComponent(dateFormatter.string(from: Date()))
@@ -268,33 +342,13 @@ class OffloadViewModel: ObservableObject {
             return
         }
 
-        saveRecentDestination(destinationPath)
-
-        // Resolve duplicates before starting any work. Files already present
-        // with the same name and byte size are reported as skipped, not copied.
-        let index = skipExistingFiles ? destinationIndex() : DestinationIndex(files: [])
-        var skipped: [OffloadResult] = []
-        var pending: [OffloadSource] = []
-        for source in sources {
-            if skipExistingFiles, index.contains(fileName: source.fileName, size: source.size) {
-                skipped.append(OffloadResult(
-                    fileName: source.relativePath,
-                    success: true,
-                    fileSize: source.size,
-                    md5Hash: "",
-                    error: nil,
-                    wasSkipped: true
-                ))
-            } else {
-                pending.append(source)
-            }
-        }
+        saveRecentDestination(path)
 
         isProcessing = true
         isPaused = false
         isCancelled = false
         results = skipped
-        totalFiles = sources.count
+        totalFiles = skipped.count + pending.count
         currentFile = skipped.count
         alreadyOffloadedCount = skipped.count
         fileProgress = 0
@@ -304,8 +358,8 @@ class OffloadViewModel: ObservableObject {
         totalBytesExpected = pending.reduce(Int64(0)) { $0 + $1.size }
 
         guard !pending.isEmpty else {
-            isProcessing = false
             currentPhase = "Complete"
+            isProcessing = false
             return
         }
 
@@ -316,9 +370,9 @@ class OffloadViewModel: ObservableObject {
             let startTime = Date()
 
             for source in pending {
-                if await self.isCancelled { break }
+                if await MainActor.run(body: { self.isCancelled }) { break }
                 await self.waitForResume()
-                if await self.isCancelled { break }
+                if await MainActor.run(body: { self.isCancelled }) { break }
 
                 let sourceURL = source.url
                 let fileSize = source.size
@@ -339,9 +393,9 @@ class OffloadViewModel: ObservableObject {
 
                     let sourceMD5 = try await self.md5Async(for: sourceURL, chunkSize: chunkSz)
 
-                    if await self.isCancelled { break }
+                    if await MainActor.run(body: { self.isCancelled }) { break }
                     await self.waitForResume()
-                    if await self.isCancelled { break }
+                    if await MainActor.run(body: { self.isCancelled }) { break }
 
                     await MainActor.run {
                         self.currentPhase = "Copying..."
@@ -350,9 +404,9 @@ class OffloadViewModel: ObservableObject {
 
                     try await self.chunkedCopy(from: sourceURL, to: destFileURL, fileSize: fileSize, chunkSize: chunkSz)
 
-                    if await self.isCancelled { break }
+                    if await MainActor.run(body: { self.isCancelled }) { break }
                     await self.waitForResume()
-                    if await self.isCancelled { break }
+                    if await MainActor.run(body: { self.isCancelled }) { break }
 
                     await MainActor.run {
                         self.currentPhase = "Verifying..."
@@ -362,7 +416,8 @@ class OffloadViewModel: ObservableObject {
                     let destMD5 = try await self.md5Async(for: destFileURL, chunkSize: chunkSz)
 
                     let elapsed = Date().timeIntervalSince(startTime)
-                    let avg = elapsed > 0 ? Double(await self.totalBytesTransferred) / elapsed : 0
+                    let transferred = await MainActor.run { self.totalBytesTransferred }
+                    let avg = elapsed > 0 ? Double(transferred) / elapsed : 0
 
                     await MainActor.run {
                         self.averageSpeed = avg
@@ -389,7 +444,7 @@ class OffloadViewModel: ObservableObject {
                     // A failed copy can leave a partial file behind; remove it so
                     // the next run doesn't mistake it for a completed offload.
                     try? FileManager.default.removeItem(at: destFileURL)
-                    if await self.isCancelled { break }
+                    if await MainActor.run(body: { self.isCancelled }) { break }
                     await MainActor.run {
                         self.results.append(OffloadResult(
                             fileName: source.relativePath,
@@ -412,13 +467,8 @@ class OffloadViewModel: ObservableObject {
         }
     }
 
-    private func waitForResume() async {
-        while await MainActor.run(body: { isPaused }) && !isCancelled {
-            try? await Task.sleep(nanoseconds: 100_000_000)
-        }
-    }
-
-    private func md5Async(for url: URL, chunkSize: Int) async throws -> String {
+    /// Explicitly nonisolated: hashing reads the whole file off the main thread.
+    nonisolated private func md5Async(for url: URL, chunkSize: Int) async throws -> String {
         let fileHandle = try FileHandle(forReadingFrom: url)
         defer { try? fileHandle.close() }
 
@@ -426,28 +476,23 @@ class OffloadViewModel: ObservableObject {
         var bytesRead: Int64 = 0
         let fileSize = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 1
 
-        while autoreleasepool(invoking: {
-            if isCancelled { return false }
-            let chunk = try? fileHandle.read(upToCount: chunkSize)
-            if let chunk, !chunk.isEmpty {
-                hasher.update(data: chunk)
-                bytesRead += Int64(chunk.count)
-                let progress = Double(bytesRead) / Double(max(1, fileSize))
-                Task { @MainActor in
-                    self.fileProgress = progress
-                }
-                return true
-            }
-            return false
-        }) {}
+        while true {
+            if await MainActor.run(body: { self.isCancelled }) { throw CancellationError() }
+            let chunk = try autoreleasepool { try fileHandle.read(upToCount: chunkSize) }
+            guard let chunk, !chunk.isEmpty else { break }
+            hasher.update(data: chunk)
+            bytesRead += Int64(chunk.count)
+            let progress = Double(bytesRead) / Double(max(1, fileSize))
+            await MainActor.run { self.fileProgress = progress }
+        }
 
-        if isCancelled { throw CancellationError() }
-
+        if await MainActor.run(body: { self.isCancelled }) { throw CancellationError() }
         let digest = hasher.finalize()
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 
-    private func chunkedCopy(from source: URL, to dest: URL, fileSize: Int64, chunkSize: Int) async throws {
+    /// Explicitly nonisolated: chunk reads and writes stay off the main thread.
+    nonisolated private func chunkedCopy(from source: URL, to dest: URL, fileSize: Int64, chunkSize: Int) async throws {
         let sourceHandle = try FileHandle(forReadingFrom: source)
         defer { try? sourceHandle.close() }
 
@@ -460,29 +505,24 @@ class OffloadViewModel: ObservableObject {
         var lastBytesForSpeed: Int64 = 0
 
         while true {
-            if isCancelled {
+            if await MainActor.run(body: { self.isCancelled }) {
                 try? FileManager.default.removeItem(at: dest)
                 throw CancellationError()
             }
 
-            while isPaused && !isCancelled {
+            while await MainActor.run(body: { self.isPaused && !self.isCancelled }) {
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
-            if isCancelled {
+            if await MainActor.run(body: { self.isCancelled }) {
                 try? FileManager.default.removeItem(at: dest)
                 throw CancellationError()
             }
 
-            let chunk = try autoreleasepool {
-                try sourceHandle.read(upToCount: chunkSize)
-            }
-
+            let chunk = try autoreleasepool { try sourceHandle.read(upToCount: chunkSize) }
             guard let chunk, !chunk.isEmpty else { break }
 
             do {
-                try autoreleasepool {
-                    try destHandle.write(contentsOf: chunk)
-                }
+                try autoreleasepool { try destHandle.write(contentsOf: chunk) }
             } catch {
                 try? FileManager.default.removeItem(at: dest)
                 throw error
@@ -493,7 +533,7 @@ class OffloadViewModel: ObservableObject {
 
             let now = Date()
             let interval = now.timeIntervalSince(lastSpeedCheck)
-            let currentBytesTotal = await MainActor.run { totalBytesTransferred }
+            let currentBytesTotal = await MainActor.run { self.totalBytesTransferred }
 
             if interval >= 0.5 {
                 let bytesSinceLast = (currentBytesTotal + Int64(chunk.count)) - lastBytesForSpeed
@@ -514,8 +554,12 @@ class OffloadViewModel: ObservableObject {
             }
         }
 
-        await MainActor.run {
-            self.fileProgress = 1.0
+        await MainActor.run { self.fileProgress = 1.0 }
+    }
+
+    nonisolated private func waitForResume() async {
+        while await MainActor.run(body: { self.isPaused && !self.isCancelled }) {
+            try? await Task.sleep(nanoseconds: 100_000_000)
         }
     }
 }

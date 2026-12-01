@@ -10,6 +10,7 @@ A native macOS app for securely offloading DJI camera footage. It copies video f
 - Files are copied into a `YYYY-MM-DD` subfolder of the destination
 - MD5 hash of the source and of the copy are compared; mismatches are reported
 - **Resumable offloads:** files whose name and byte size already exist anywhere in the destination are reported as skipped instead of being copied again. Re-selecting the same folder therefore only copies the files that failed or are missing. Use the "Skip files already offloaded" checkbox to turn this off.
+- Folder scanning, destination indexing, MD5 hashing and chunked copying all run off the main thread. An in-app "Getting everything ready" graphic and per-phase explanations are shown instead of the macOS spinning beachball.
 - Chunked copy with live per-file progress, transfer speed, and average speed
 - Pause, resume, and cancel controls
 - Results list with file size, MD5 hash, and any errors
