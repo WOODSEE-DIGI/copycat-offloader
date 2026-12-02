@@ -57,6 +57,12 @@ It started as a tool for offloading DJI camera footage, and the name stuck. The 
       <b>Complete</b>
     </td>
   </tr>
+  <tr>
+    <td align="center" colspan="3">
+      <a href="Screenshots/02b.%20Duplicates%20check%20MD5.png"><img src="Screenshots/02b.%20Duplicates%20check%20MD5.png" width="260" alt="Stored MD5 duplicate check"></a><br>
+      <b>Stored MD5 duplicate check — files verified now and hash saved</b>
+    </td>
+  </tr>
 </table>
 
 Click any screenshot to open the full-size image.
