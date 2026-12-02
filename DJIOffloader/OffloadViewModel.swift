@@ -15,6 +15,14 @@ struct OffloadResult: Identifiable, Sendable {
     let md5Hash: String
     let error: String?
     var wasSkipped: Bool = false
+    var skipDetail: String? = nil
+}
+
+enum DuplicateCheckMode: String, CaseIterable, Identifiable {
+    case nameAndSize = "Name + size"
+    case storedMD5 = "Stored MD5"
+
+    var id: String { rawValue }
 }
 
 /// A file selected for offload. `relativePath` keeps files from subfolders distinct
@@ -27,20 +35,28 @@ struct OffloadSource: Identifiable, Sendable {
     let size: Int64
 }
 
+private struct DestinationEntry: Sendable {
+    let url: URL
+    let size: Int64
+    let storedMD5: String?
+}
+
 /// A fast, name + size lookup of files that already exist in the destination.
+/// When `storedMD5` is requested, each entry also carries the hash recorded
+/// next to the file at its original offload, if there is one.
 private struct DestinationIndex {
-    private var sizesByFileName: [String: Set<Int64>] = [:]
+    private var entriesByFileName: [String: [DestinationEntry]] = [:]
 
-    static var empty: DestinationIndex { DestinationIndex(files: []) }
+    static var empty: DestinationIndex { DestinationIndex(entries: []) }
 
-    init(files: [(name: String, size: Int64)]) {
-        for file in files {
-            sizesByFileName[file.name, default: []].insert(file.size)
+    init(entries: [DestinationEntry]) {
+        for entry in entries {
+            entriesByFileName[entry.url.lastPathComponent, default: []].append(entry)
         }
     }
 
     /// Built off the main thread so scanning a large archive never beachballs.
-    static func build(at path: String) -> DestinationIndex {
+    static func build(at path: String, readHashes: Bool) -> DestinationIndex {
         let root = URL(fileURLWithPath: path)
         guard FileManager.default.fileExists(atPath: root.path),
               let enumerator = FileManager.default.enumerator(
@@ -49,19 +65,39 @@ private struct DestinationIndex {
               ) else {
             return .empty
         }
-        var files: [(name: String, size: Int64)] = []
+        var entries: [DestinationEntry] = []
         for case let fileURL as URL in enumerator {
             guard isOffloadableFile(fileURL), !isInExcludedDirectory(fileURL, relativeTo: root) else { continue }
-            let name = fileURL.lastPathComponent
+            guard fileURL.pathExtension.lowercased() != "md5" else { continue }
             let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init) ?? 0
-            files.append((name, size))
+            let hash = readHashes ? readStoredMD5(for: fileURL) : nil
+            entries.append(DestinationEntry(url: fileURL, size: size, storedMD5: hash))
         }
-        return DestinationIndex(files: files)
+        return DestinationIndex(entries: entries)
+    }
+
+    func entry(for fileName: String, size: Int64) -> DestinationEntry? {
+        entriesByFileName[fileName]?.first { $0.size == size }
     }
 
     func contains(fileName: String, size: Int64) -> Bool {
-        sizesByFileName[fileName]?.contains(size) == true
+        entry(for: fileName, size: size) != nil
     }
+}
+
+/// Hash sidecars are plain text, one per offloaded file: `<filename>.md5`.
+private func md5SidecarURL(for file: URL) -> URL {
+    URL(fileURLWithPath: file.path + ".md5")
+}
+
+private func readStoredMD5(for file: URL) -> String? {
+    guard let text = try? String(contentsOf: md5SidecarURL(for: file), encoding: .utf8) else { return nil }
+    let hash = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    return hash.count == 32 && hash.allSatisfy(\.isHexDigit) ? hash : nil
+}
+
+private func writeStoredMD5(_ hash: String, for file: URL) {
+    try? hash.write(to: md5SidecarURL(for: file), atomically: true, encoding: .utf8)
 }
 
 /// Directories and hidden files are not footage. Volume metadata such as
@@ -133,6 +169,7 @@ class OffloadViewModel: ObservableObject {
     @Published var totalBytesExpected: Int64 = 0
     @Published var results: [OffloadResult] = []
     @Published var skipExistingFiles: Bool = true
+    @Published var duplicateMode: DuplicateCheckMode = .nameAndSize
     @Published var alreadyOffloadedCount: Int = 0
 
     private let fileManager = FileManager.default
@@ -265,7 +302,7 @@ class OffloadViewModel: ObservableObject {
         let path = destinationPath
         indexTask = Task.detached(priority: .utility) { [weak self] in
             guard let self else { return }
-            let index = DestinationIndex.build(at: path)
+            let index = DestinationIndex.build(at: path, readHashes: false)
             let count = snapshot.filter { index.contains(fileName: $0.fileName, size: $0.size) }.count
             await MainActor.run {
                 if !Task.isCancelled { self.alreadyOffloadedCount = count }
@@ -296,26 +333,76 @@ class OffloadViewModel: ObservableObject {
         let snapshot = sources
         let path = destinationPath
         let shouldSkip = skipExistingFiles
+        let mode = duplicateMode
 
         isPreparing = true
-        preparationMessage = "Scanning destination for files already offloaded…"
+        preparationMessage = mode == .storedMD5
+            ? "Scanning destination and verifying MD5 hashes…"
+            : "Scanning destination for files already offloaded…"
 
         Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
-            let index = shouldSkip ? DestinationIndex.build(at: path) : .empty
+            let index = shouldSkip
+                ? DestinationIndex.build(at: path, readHashes: mode == .storedMD5)
+                : .empty
             var skippedResults: [OffloadResult] = []
             var pendingSources: [OffloadSource] = []
+
             for source in snapshot {
-                if shouldSkip, index.contains(fileName: source.fileName, size: source.size) {
+                if await MainActor.run(body: { self.isCancelled }) { break }
+                guard shouldSkip, let existing = index.entry(for: source.fileName, size: source.size) else {
+                    pendingSources.append(source)
+                    continue
+                }
+
+                if mode == .nameAndSize {
                     skippedResults.append(OffloadResult(
                         fileName: source.relativePath,
                         success: true,
                         fileSize: source.size,
                         md5Hash: "",
                         error: nil,
-                        wasSkipped: true
+                        wasSkipped: true,
+                        skipDetail: "Already offloaded — skipped (name + size)"
                     ))
-                } else {
+                    continue
+                }
+
+                // A hash stored at the original offload is proof the copy was
+                // verified then, so nothing needs hashing on this run.
+                if let stored = existing.storedMD5 {
+                    skippedResults.append(OffloadResult(
+                        fileName: source.relativePath,
+                        success: true,
+                        fileSize: source.size,
+                        md5Hash: stored,
+                        error: nil,
+                        wasSkipped: true,
+                        skipDetail: "Already offloaded — verified by stored MD5"
+                    ))
+                    continue
+                }
+
+                // Legacy file with no stored hash: hash both sides once, then
+                // record the hash so future runs skip instantly.
+                do {
+                    let sourceHash = try await self.hashFile(at: source.url)
+                    let destHash = try await self.hashFile(at: existing.url)
+                    if sourceHash == destHash {
+                        writeStoredMD5(sourceHash, for: existing.url)
+                        skippedResults.append(OffloadResult(
+                            fileName: source.relativePath,
+                            success: true,
+                            fileSize: source.size,
+                            md5Hash: sourceHash,
+                            error: nil,
+                            wasSkipped: true,
+                            skipDetail: "Already offloaded — verified now, hash saved"
+                        ))
+                    } else {
+                        pendingSources.append(source)
+                    }
+                } catch {
                     pendingSources.append(source)
                 }
             }
@@ -422,6 +509,9 @@ class OffloadViewModel: ObservableObject {
                     await MainActor.run {
                         self.averageSpeed = avg
                         if sourceMD5 == destMD5 {
+                            // Record the verified hash beside the copy so a
+                            // future offload can skip it without re-hashing.
+                            writeStoredMD5(sourceMD5, for: destFileURL)
                             self.results.append(OffloadResult(
                                 fileName: source.relativePath,
                                 success: true,
@@ -465,6 +555,19 @@ class OffloadViewModel: ObservableObject {
                 self.transferSpeed = 0
             }
         }
+    }
+
+    /// Pure hash used during duplicate preflight — no UI updates or progress.
+    nonisolated private func hashFile(at url: URL) async throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = Insecure.MD5()
+        while true {
+            let chunk = try autoreleasepool { try handle.read(upToCount: chunkSize) }
+            guard let chunk, !chunk.isEmpty else { break }
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     /// Explicitly nonisolated: hashing reads the whole file off the main thread.

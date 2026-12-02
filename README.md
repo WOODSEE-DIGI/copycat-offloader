@@ -20,6 +20,7 @@ It started as a tool for offloading DJI camera footage, and the name stuck. The 
 - Files are copied into a `YYYY-MM-DD` subfolder of the destination.
 - MD5 hash of the source and of the copy are compared; mismatches are reported.
 - **Resumable offloads:** files whose name and byte size already exist anywhere in the destination are reported as skipped instead of being copied again. Re-selecting the same folder therefore only copies files that failed or are missing. Use the "Skip files already offloaded" checkbox to turn this off.
+- **Optional MD5 duplicate checking:** choose between "Name + size" (fastest) and "Stored MD5". Every successfully copied file gets a plain-text `<filename>.md5` sidecar next to it recording its verified checksum. On later runs, a matching file with a stored hash is skipped instantly — nothing is re-hashed. Files copied before this feature (no sidecar) are hashed on both sides once and verified, then get a sidecar so all future runs are fast. Only genuinely new files are hashed during a normal copy.
 - Folder scanning, destination indexing, MD5 hashing and chunked copying all run off the main thread. An in-app "Getting everything ready" graphic and per-phase explanations are shown instead of the macOS spinning beachball.
 - Chunked copy with live per-file progress, transfer speed, and average speed.
 - Pause, resume, and cancel controls.

@@ -176,6 +176,17 @@ struct ContentView: View {
                     viewModel.destinationPathChanged()
                 }
 
+            Picker("Duplicate check", selection: $viewModel.duplicateMode) {
+                ForEach(DuplicateCheckMode.allCases) { mode in
+                    Text(mode.rawValue).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .disabled(!viewModel.skipExistingFiles || viewModel.isProcessing)
+            .onChange(of: viewModel.duplicateMode) { _, _ in
+                viewModel.destinationPathChanged()
+            }
+
             if viewModel.skipExistingFiles && viewModel.alreadyOffloadedCount > 0 {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.clockwise.circle.fill")
@@ -184,6 +195,12 @@ struct ContentView: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
+            }
+
+            if viewModel.skipExistingFiles && viewModel.duplicateMode == .storedMD5 {
+                Text("Files with a stored MD5 skip instantly. Files copied before this feature will be hashed once and verified, then record their hash.")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
             }
         }
         .padding()
@@ -434,7 +451,7 @@ struct ContentView: View {
                                     .lineLimit(1)
 
                                 if result.wasSkipped {
-                                    Text("Already offloaded — skipped")
+                                    Text(result.skipDetail ?? "Already offloaded — skipped")
                                         .font(.caption2)
                                         .foregroundColor(.secondary)
                                 } else if !result.success {
