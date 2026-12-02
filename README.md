@@ -63,6 +63,12 @@ It started as a tool for offloading DJI camera footage, and the name stuck. The 
       <b>Stored MD5 duplicate check — files verified now and hash saved</b>
     </td>
   </tr>
+  <tr>
+    <td align="center" colspan="3">
+      <a href="Screenshots/07.Secondary%20Offload%20Complete%20after%20duplication%20check.png"><img src="Screenshots/07.Secondary%20Offload%20Complete%20after%20duplication%20check.png" width="260" alt="Secondary offload complete after duplicate check"></a><br>
+      <b>Second offload after duplicate check — 58 skipped, 3 copied, all verified</b>
+    </td>
+  </tr>
 </table>
 
 Click any screenshot to open the full-size image.
