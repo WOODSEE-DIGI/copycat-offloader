@@ -22,6 +22,7 @@ struct OffloadResult: Identifiable, Sendable {
 enum HashAlgorithm: String, CaseIterable, Identifiable, Sendable {
     case md5 = "MD5"
     case xxh64 = "xxHash64"
+    case sha256 = "SHA-256"
 
     var id: String { rawValue }
 
@@ -30,6 +31,16 @@ enum HashAlgorithm: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .md5: return "md5"
         case .xxh64: return "xxh64"
+        case .sha256: return "sha256"
+        }
+    }
+
+    /// Length of a lowercase hexadecimal digest for this algorithm.
+    var hexLength: Int {
+        switch self {
+        case .md5: return 32
+        case .xxh64: return 16
+        case .sha256: return 64
         }
     }
 }
@@ -85,7 +96,7 @@ private struct DestinationIndex {
         for case let fileURL as URL in enumerator {
             guard isOffloadableFile(fileURL), !isInExcludedDirectory(fileURL, relativeTo: root) else { continue }
             let extensionLower = fileURL.pathExtension.lowercased()
-            guard extensionLower != "md5", extensionLower != "xxh64" else { continue }
+            guard !HashAlgorithm.allCases.contains(where: { $0.sidecarExtension == extensionLower }) else { continue }
             let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init) ?? 0
             let hash = readHashes ? readStoredHash(for: fileURL, algorithm: algorithm) : nil
             entries.append(DestinationEntry(url: fileURL, size: size, storedHash: hash))
@@ -111,8 +122,7 @@ private func storedHashURL(for file: URL, algorithm: HashAlgorithm) -> URL {
 private func readStoredHash(for file: URL, algorithm: HashAlgorithm) -> String? {
     guard let text = try? String(contentsOf: storedHashURL(for: file, algorithm: algorithm), encoding: .utf8) else { return nil }
     let hash = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    let expectedLength = algorithm == .md5 ? 32 : 16
-    return hash.count == expectedLength && hash.allSatisfy(\.isHexDigit) ? hash : nil
+    return hash.count == algorithm.hexLength && hash.allSatisfy(\.isHexDigit) ? hash : nil
 }
 
 private func writeStoredHash(_ hash: String, for file: URL, algorithm: HashAlgorithm) {
@@ -595,19 +605,18 @@ class OffloadViewModel: ObservableObject {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         var md5 = Insecure.MD5()
+        var sha = SHA256()
         var xxh = XXHash64()
         while true {
             let chunk = try autoreleasepool { try handle.read(upToCount: chunkSize) }
             guard let chunk, !chunk.isEmpty else { break }
-            if algorithm == .md5 {
-                md5.update(data: chunk)
-            } else {
-                xxh.update(chunk)
+            switch algorithm {
+            case .md5: md5.update(data: chunk)
+            case .xxh64: xxh.update(chunk)
+            case .sha256: sha.update(data: chunk)
             }
         }
-        return algorithm == .md5
-            ? md5.finalize().map { String(format: "%02x", $0) }.joined()
-            : hexDigest(xxh.finalize())
+        return digestString(for: algorithm, md5: &md5, sha: &sha, xxh: &xxh)
     }
 
     /// Explicitly nonisolated: hashing reads the whole file off the main thread.
@@ -616,6 +625,7 @@ class OffloadViewModel: ObservableObject {
         defer { try? fileHandle.close() }
 
         var md5 = Insecure.MD5()
+        var sha = SHA256()
         var xxh = XXHash64()
         var bytesRead: Int64 = 0
         let fileSize = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 1
@@ -624,10 +634,10 @@ class OffloadViewModel: ObservableObject {
             if await MainActor.run(body: { self.isCancelled }) { throw CancellationError() }
             let chunk = try autoreleasepool { try fileHandle.read(upToCount: chunkSize) }
             guard let chunk, !chunk.isEmpty else { break }
-            if algorithm == .md5 {
-                md5.update(data: chunk)
-            } else {
-                xxh.update(chunk)
+            switch algorithm {
+            case .md5: md5.update(data: chunk)
+            case .xxh64: xxh.update(chunk)
+            case .sha256: sha.update(data: chunk)
             }
             bytesRead += Int64(chunk.count)
             let progress = Double(bytesRead) / Double(max(1, fileSize))
@@ -635,9 +645,20 @@ class OffloadViewModel: ObservableObject {
         }
 
         if await MainActor.run(body: { self.isCancelled }) { throw CancellationError() }
-        return algorithm == .md5
-            ? md5.finalize().map { String(format: "%02x", $0) }.joined()
-            : hexDigest(xxh.finalize())
+        return digestString(for: algorithm, md5: &md5, sha: &sha, xxh: &xxh)
+    }
+
+    nonisolated private func digestString(
+        for algorithm: HashAlgorithm,
+        md5: inout Insecure.MD5,
+        sha: inout SHA256,
+        xxh: inout XXHash64
+    ) -> String {
+        switch algorithm {
+        case .md5: return md5.finalize().map { String(format: "%02x", $0) }.joined()
+        case .xxh64: return hexDigest(xxh.finalize())
+        case .sha256: return sha.finalize().map { String(format: "%02x", $0) }.joined()
+        }
     }
 
     /// Explicitly nonisolated: chunk reads and writes stay off the main thread.

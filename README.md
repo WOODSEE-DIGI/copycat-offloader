@@ -4,7 +4,7 @@
 
 <h1 align="center">DJI Camera Offloader</h1>
 
-**It works with any camera, any card, and any media — not just DJI.** The name is simply what the app was first built for. Point it at any folder and it will copy every file inside, whatever the brand or format: video, photos, audio, sidecars, or anything else. Every copy is verified with a checksum — choose MD5 or the much faster xxHash64.
+**It works with any camera, any card, and any media — not just DJI.** The name is simply what the app was first built for. Point it at any folder and it will copy every file inside, whatever the brand or format: video, photos, audio, sidecars, or anything else. Every copy is verified with a checksum — choose from MD5, the much faster xxHash64, or cryptographic SHA-256.
 
 A native macOS app for securely offloading media from a card or folder into a dated destination, with verification and resumable copies.
 
@@ -18,9 +18,9 @@ It started as a tool for offloading DJI camera footage, and the name stuck. The 
 - Or pick individual files; companion files sharing a file's basename are picked up automatically.
 - Choose a destination folder, with the last five destinations remembered.
 - Files are copied into a `YYYY-MM-DD` subfolder of the destination.
-- Source and destination hashes are compared with the selected algorithm (**MD5** or **xxHash64**); mismatches are reported.
+- Source and destination hashes are compared with the selected algorithm (**MD5**, **xxHash64**, or **SHA-256**); mismatches are reported.
 - **Resumable offloads:** files whose name and byte size already exist anywhere in the destination are reported as skipped instead of being copied again. Re-selecting the same folder therefore only copies files that failed or are missing. Use the "Skip files already offloaded" checkbox to turn this off.
-- **Optional checksum duplicate checking:** choose between "Name + size" (fastest) and "Stored hash". Every successfully copied file gets a plain-text sidecar next to it recording its verified checksum — `<filename>.md5` or `<filename>.xxh64`, matching the selected algorithm. On later runs, a matching file with a stored hash is skipped instantly — nothing is re-hashed. Files without a sidecar for the selected algorithm are hashed on both sides once, verified, and then given one, so all future runs are fast. Only genuinely new files are hashed during a normal copy.
+- **Optional checksum duplicate checking:** choose between "Name + size" (fastest) and "Stored hash". Every successfully copied file gets a plain-text sidecar next to it recording its verified checksum — `<filename>.md5`, `<filename>.xxh64` or `<filename>.sha256`, matching the selected algorithm. On later runs, a matching file with a stored hash is skipped instantly — nothing is re-hashed. Files without a sidecar for the selected algorithm are hashed on both sides once, verified, and then given one, so all future runs are fast. Only genuinely new files are hashed during a normal copy.
 - Folder scanning, destination indexing, hashing and chunked copying all run off the main thread. An in-app "Getting everything ready" graphic and per-phase explanations are shown instead of the macOS spinning beachball.
 - Chunked copy with live per-file progress, transfer speed, and average speed.
 - Pause, resume, and cancel controls.
