@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		2AA29CE46FEA61AC636AB294 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B52A3ACC67480414A627D1D9 /* ContentView.swift */; };
+		61EFEA03134964C72E2F0413 /* XXHash64.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37326215567DA461B7DCBAFA /* XXHash64.swift */; };
 		69868CE8828ACE90B5F0B7E9 /* DJIOffloaderApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C78E42EB785EB95A66D05A1B /* DJIOffloaderApp.swift */; };
 		92EBDCC44A5506A8BA89D695 /* FileItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C1945787F97180C894777BB /* FileItem.swift */; };
 		9617E42549CF1F270332B2DC /* OffloadViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 001C35E88C5A3B10A6D9D75E /* OffloadViewModel.swift */; };
@@ -17,6 +18,7 @@
 
 /* Begin PBXFileReference section */
 		001C35E88C5A3B10A6D9D75E /* OffloadViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OffloadViewModel.swift; sourceTree = "<group>"; };
+		37326215567DA461B7DCBAFA /* XXHash64.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XXHash64.swift; sourceTree = "<group>"; };
 		803DD77FB33FA42324976D59 /* DJIOffloader.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DJIOffloader.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		83DB596ACA53F59176B93B65 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		8C1945787F97180C894777BB /* FileItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileItem.swift; sourceTree = "<group>"; };
@@ -37,6 +39,7 @@
 				8C1945787F97180C894777BB /* FileItem.swift */,
 				A64B471932635BE8BED66F3E /* Info.plist */,
 				001C35E88C5A3B10A6D9D75E /* OffloadViewModel.swift */,
+				37326215567DA461B7DCBAFA /* XXHash64.swift */,
 			);
 			path = DJIOffloader;
 			sourceTree = "<group>";
@@ -133,6 +136,7 @@
 				69868CE8828ACE90B5F0B7E9 /* DJIOffloaderApp.swift in Sources */,
 				92EBDCC44A5506A8BA89D695 /* FileItem.swift in Sources */,
 				9617E42549CF1F270332B2DC /* OffloadViewModel.swift in Sources */,
+				61EFEA03134964C72E2F0413 /* XXHash64.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

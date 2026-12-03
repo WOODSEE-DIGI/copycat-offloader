@@ -64,7 +64,7 @@ struct ContentView: View {
                 .font(.title2)
                 .fontWeight(.semibold)
 
-            Text("Offload your DJI footage and its sidecar files, verifying every copy with MD5")
+            Text("Offload any camera files and their sidecars, verifying every copy with a checksum")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
@@ -169,12 +169,23 @@ struct ContentView: View {
 
     private var resumeStatusView: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Toggle("Skip files already offloaded (name + size)", isOn: $viewModel.skipExistingFiles)
+            Toggle("Skip files already offloaded", isOn: $viewModel.skipExistingFiles)
                 .toggleStyle(.checkbox)
                 .disabled(viewModel.isProcessing)
                 .onChange(of: viewModel.skipExistingFiles) { _, _ in
                     viewModel.destinationPathChanged()
                 }
+
+            Picker("Hash algorithm", selection: $viewModel.hashAlgorithm) {
+                ForEach(HashAlgorithm.allCases) { algorithm in
+                    Text(algorithm.rawValue).tag(algorithm)
+                }
+            }
+            .pickerStyle(.segmented)
+            .disabled(viewModel.isProcessing)
+            .onChange(of: viewModel.hashAlgorithm) { _, _ in
+                viewModel.destinationPathChanged()
+            }
 
             Picker("Duplicate check", selection: $viewModel.duplicateMode) {
                 ForEach(DuplicateCheckMode.allCases) { mode in
@@ -197,8 +208,8 @@ struct ContentView: View {
                 }
             }
 
-            if viewModel.skipExistingFiles && viewModel.duplicateMode == .storedMD5 {
-                Text("Files with a stored MD5 skip instantly. Files copied before this feature will be hashed once and verified, then record their hash.")
+            if viewModel.skipExistingFiles && viewModel.duplicateMode == .storedHash {
+                Text("Files with a stored \(viewModel.hashAlgorithm.rawValue) hash skip instantly. Files without one will be hashed once, verified, and given a hash for future runs.")
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }
@@ -264,7 +275,7 @@ struct ContentView: View {
     private var phaseExplanation: String {
         switch viewModel.currentPhase {
         case "Hashing source...":
-            return "Reading the whole file to build its MD5 checksum before copying — this is disk-intensive and happens before each transfer."
+            return "Reading the whole file to build its checksum before copying — this is disk-intensive and happens before each transfer."
         case "Copying...":
             return "Writing the file in small chunks and measuring transfer speed."
         case "Verifying...":
@@ -464,7 +475,7 @@ struct ContentView: View {
                                             .font(.caption2)
                                             .foregroundColor(.secondary)
 
-                                        Text("MD5: \(result.md5Hash.prefix(16))...")
+                                        Text("\(result.algorithm.rawValue): \(result.hash.prefix(16))...")
                                             .font(.caption2)
                                             .foregroundColor(.secondary)
                                     }
