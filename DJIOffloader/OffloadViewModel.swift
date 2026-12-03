@@ -16,7 +16,8 @@ struct OffloadResult: Identifiable, Sendable {
     let algorithm: HashAlgorithm
     let error: String?
     var wasSkipped: Bool = false
-    var skipDetail: String? = nil
+    var needsOffload: Bool = false
+    var statusDetail: String? = nil
 }
 
 enum HashAlgorithm: String, CaseIterable, Identifiable, Sendable {
@@ -390,8 +391,19 @@ class OffloadViewModel: ObservableObject {
 
     // MARK: - Offload
 
+    /// Runs the full duplicate/verification pass and then copies what's missing.
     func startOffloading() {
-        guard !sources.isEmpty, !destinationPath.isEmpty else { return }
+        beginPreflight(checkOnly: false)
+    }
+
+    /// Runs the same pass but only reports which files are already offloaded
+    /// and which would still need copying — nothing is written to disk.
+    func checkDuplicates() {
+        beginPreflight(checkOnly: true)
+    }
+
+    private func beginPreflight(checkOnly: Bool) {
+        guard !sources.isEmpty, !destinationPath.isEmpty, !isProcessing, !isPreparing else { return }
 
         let snapshot = sources
         let path = destinationPath
@@ -401,9 +413,15 @@ class OffloadViewModel: ObservableObject {
         let depth = verifyDepth
 
         isPreparing = true
-        preparationMessage = mode == .storedHash
-            ? "Scanning destination and verifying \(algorithm.rawValue) hashes…"
-            : "Scanning destination for files already offloaded…"
+        if checkOnly {
+            preparationMessage = mode == .storedHash
+                ? "Checking files against the destination with \(algorithm.rawValue)…"
+                : "Checking which files are already at the destination…"
+        } else {
+            preparationMessage = mode == .storedHash
+                ? "Scanning destination and verifying \(algorithm.rawValue) hashes…"
+                : "Scanning destination for files already offloaded…"
+        }
 
         Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
@@ -429,7 +447,7 @@ class OffloadViewModel: ObservableObject {
                         algorithm: algorithm,
                         error: nil,
                         wasSkipped: true,
-                        skipDetail: "Already offloaded — skipped (name + size)"
+                        statusDetail: "Already offloaded — skipped (name + size)"
                     ))
                     continue
                 }
@@ -455,7 +473,7 @@ class OffloadViewModel: ObservableObject {
                                 algorithm: storedAlgorithm,
                                 error: nil,
                                 wasSkipped: true,
-                                skipDetail: depth == .full
+                                statusDetail: depth == .full
                                     ? "Already offloaded — source and copy matched stored \(storedAlgorithm.rawValue)"
                                     : "Already offloaded — source matched stored \(storedAlgorithm.rawValue)"
                             ))
@@ -474,7 +492,9 @@ class OffloadViewModel: ObservableObject {
                     let sourceHash = try await self.hashFile(at: source.url, algorithm: algorithm)
                     let destHash = try await self.hashFile(at: existing.url, algorithm: algorithm)
                     if sourceHash == destHash {
-                        writeStoredHash(sourceHash, for: existing.url, algorithm: algorithm)
+                        if !checkOnly {
+                            writeStoredHash(sourceHash, for: existing.url, algorithm: algorithm)
+                        }
                         skippedResults.append(OffloadResult(
                             fileName: source.relativePath,
                             success: true,
@@ -483,7 +503,9 @@ class OffloadViewModel: ObservableObject {
                             algorithm: algorithm,
                             error: nil,
                             wasSkipped: true,
-                            skipDetail: "Already offloaded — verified now, hash saved"
+                            statusDetail: checkOnly
+                                ? "Already offloaded — source and copy hashes matched"
+                                : "Already offloaded — verified now, hash saved"
                         ))
                     } else {
                         pendingSources.append(source)
@@ -497,9 +519,43 @@ class OffloadViewModel: ObservableObject {
 
             await MainActor.run {
                 self.isPreparing = false
-                self.beginCopy(skipped: skipped, pending: pending, destinationPath: path, algorithm: algorithm)
+                if checkOnly {
+                    self.presentCheckResults(skipped: skipped, pending: pending, algorithm: algorithm)
+                } else {
+                    self.beginCopy(skipped: skipped, pending: pending, destinationPath: path, algorithm: algorithm)
+                }
             }
         }
+    }
+
+    /// Read-only result of the duplicate pass: already-offloaded files plus a
+    /// clear list of what would still be copied. Nothing is written to disk.
+    private func presentCheckResults(skipped: [OffloadResult], pending: [OffloadSource], algorithm: HashAlgorithm) {
+        let pendingResults = pending.map { source in
+            OffloadResult(
+                fileName: source.relativePath,
+                success: false,
+                fileSize: source.size,
+                hash: "",
+                algorithm: algorithm,
+                error: nil,
+                needsOffload: true,
+                statusDetail: "Not offloaded — would be copied"
+            )
+        }
+        results = skipped + pendingResults
+        totalFiles = skipped.count + pending.count
+        currentFile = totalFiles
+        alreadyOffloadedCount = skipped.count
+        currentPhase = "Check complete"
+        isProcessing = false
+        isPaused = false
+        currentFileName = nil
+        fileProgress = 1.0
+        transferSpeed = 0
+        averageSpeed = 0
+        totalBytesTransferred = 0
+        totalBytesExpected = 0
     }
 
     private func beginCopy(skipped: [OffloadResult], pending: [OffloadSource], destinationPath path: String, algorithm: HashAlgorithm) {

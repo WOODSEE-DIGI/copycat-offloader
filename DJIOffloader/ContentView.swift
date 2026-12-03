@@ -29,10 +29,10 @@ struct ContentView: View {
                     if viewModel.isPreparing {
                         preparingView
                     } else {
-                        offloadButton
+                        actionButtons
                     }
 
-                    if viewModel.isProcessing || viewModel.currentPhase == "Complete" || viewModel.currentPhase == "Cancelled" {
+                    if viewModel.isProcessing || viewModel.currentPhase == "Complete" || viewModel.currentPhase == "Cancelled" || viewModel.currentPhase == "Check complete" {
                         progressView
                     }
 
@@ -260,6 +260,28 @@ struct ContentView: View {
         .cornerRadius(12)
     }
 
+    private var actionButtons: some View {
+        VStack(spacing: 10) {
+            Button(action: {
+                viewModel.checkDuplicates()
+            }) {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle")
+                    Text("Check Files (no copying)")
+                        .font(.headline)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+            }
+            .buttonStyle(.bordered)
+            .tint(.blue)
+            .disabled(viewModel.sourceFiles.isEmpty || viewModel.destinationPath.isEmpty || viewModel.isProcessing || viewModel.isPreparing)
+            .frame(maxWidth: 400)
+
+            offloadButton
+        }
+    }
+
     private var offloadButton: some View {
         Button(action: {
             viewModel.startOffloading()
@@ -278,7 +300,7 @@ struct ContentView: View {
         }
         .buttonStyle(.borderedProminent)
         .tint(.green)
-        .disabled(viewModel.sourceFiles.isEmpty || viewModel.destinationPath.isEmpty || viewModel.isProcessing)
+        .disabled(viewModel.sourceFiles.isEmpty || viewModel.destinationPath.isEmpty || viewModel.isProcessing || viewModel.isPreparing)
         .frame(maxWidth: 400)
     }
 
@@ -290,6 +312,8 @@ struct ContentView: View {
             return "Writing the file in small chunks and measuring transfer speed."
         case "Verifying...":
             return "Hashing the copy and comparing it with the source checksum to confirm the file arrived intact."
+        case "Check complete":
+            return "Read-only check — nothing was copied. Blue files are already offloaded; orange files would still be copied."
         default:
             return "Working in the background — the app stays responsive while this runs."
         }
@@ -298,7 +322,7 @@ struct ContentView: View {
     private var progressView: some View {
         VStack(spacing: 16) {
             HStack {
-                Text(viewModel.isPaused ? "Paused" : viewModel.currentPhase == "Complete" ? "Complete" : viewModel.currentPhase == "Cancelled" ? "Cancelled" : "Processing Files...")
+                Text(viewModel.isPaused ? "Paused" : viewModel.currentPhase == "Complete" ? "Complete" : viewModel.currentPhase == "Check complete" ? "Check complete" : viewModel.currentPhase == "Cancelled" ? "Cancelled" : "Processing Files...")
                     .font(.headline)
                     .foregroundColor(viewModel.isPaused ? .orange : viewModel.currentPhase == "Cancelled" ? .red : .primary)
 
@@ -440,7 +464,8 @@ struct ContentView: View {
 
                 let skippedCount = viewModel.results.filter(\.wasSkipped).count
                 let copiedCount = viewModel.results.filter { $0.success && !$0.wasSkipped }.count
-                let failCount = viewModel.results.filter { !$0.success }.count
+                let pendingCount = viewModel.results.filter(\.needsOffload).count
+                let failCount = viewModel.results.filter { !$0.success && !$0.needsOffload }.count
                 HStack(spacing: 12) {
                     Label("\(copiedCount)", systemImage: "checkmark.circle.fill")
                         .foregroundColor(.green)
@@ -448,6 +473,11 @@ struct ContentView: View {
                     if skippedCount > 0 {
                         Label("\(skippedCount)", systemImage: "arrow.clockwise.circle.fill")
                             .foregroundColor(.blue)
+                            .font(.caption)
+                    }
+                    if pendingCount > 0 {
+                        Label("\(pendingCount)", systemImage: "arrow.up.circle")
+                            .foregroundColor(.orange)
                             .font(.caption)
                     }
                     if failCount > 0 {
@@ -462,8 +492,8 @@ struct ContentView: View {
                 LazyVStack(alignment: .leading, spacing: 8) {
                     ForEach(viewModel.results, id: \.fileName) { result in
                         HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: result.wasSkipped ? "arrow.clockwise.circle.fill" : result.success ? "checkmark.circle.fill" : "xmark.circle.fill")
-                                .foregroundColor(result.wasSkipped ? .blue : result.success ? .green : .red)
+                            Image(systemName: result.needsOffload ? "arrow.up.circle" : result.wasSkipped ? "arrow.clockwise.circle.fill" : result.success ? "checkmark.circle.fill" : "xmark.circle.fill")
+                                .foregroundColor(result.needsOffload ? .orange : result.wasSkipped ? .blue : result.success ? .green : .red)
                                 .font(.title3)
 
                             VStack(alignment: .leading, spacing: 4) {
@@ -471,8 +501,8 @@ struct ContentView: View {
                                     .font(.caption)
                                     .lineLimit(1)
 
-                                if result.wasSkipped {
-                                    Text(result.skipDetail ?? "Already offloaded — skipped")
+                                if result.needsOffload || result.wasSkipped {
+                                    Text(result.statusDetail ?? (result.wasSkipped ? "Already offloaded — skipped" : "Not offloaded — would be copied"))
                                         .font(.caption2)
                                         .foregroundColor(.secondary)
                                 } else if !result.success {
