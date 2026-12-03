@@ -209,7 +209,17 @@ struct ContentView: View {
             }
 
             if viewModel.skipExistingFiles && viewModel.duplicateMode == .storedHash {
-                Text("Any stored hash skips instantly, even from a different algorithm. Files without one are hashed once with \(viewModel.hashAlgorithm.rawValue), verified, and given a hash for future runs.")
+                Picker("Verification", selection: $viewModel.verifyDepth) {
+                    ForEach(StoredHashVerifyDepth.allCases) { depth in
+                        Text(depth.rawValue).tag(depth)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .disabled(viewModel.isProcessing)
+
+                Text(viewModel.verifyDepth == .full
+                     ? "Hashes the card file and the existing copy, then compares both with the stored hash. Slowest, but catches changes on either side."
+                     : "Hashes the card file and compares it with the stored hash before skipping. The destination archive is not re-read.")
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }

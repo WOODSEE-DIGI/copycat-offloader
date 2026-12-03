@@ -52,6 +52,13 @@ enum DuplicateCheckMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum StoredHashVerifyDepth: String, CaseIterable, Identifiable {
+    case sourceVsStored = "Source vs stored"
+    case full = "Full re-verify"
+
+    var id: String { rawValue }
+}
+
 /// A file selected for offload. `relativePath` keeps files from subfolders distinct
 /// and is also used as the path written into the dated destination folder.
 struct OffloadSource: Identifiable, Sendable {
@@ -224,6 +231,7 @@ class OffloadViewModel: ObservableObject {
     @Published var skipExistingFiles: Bool = true
     @Published var hashAlgorithm: HashAlgorithm = .md5
     @Published var duplicateMode: DuplicateCheckMode = .nameAndSize
+    @Published var verifyDepth: StoredHashVerifyDepth = .sourceVsStored
     @Published var alreadyOffloadedCount: Int = 0
 
     private let fileManager = FileManager.default
@@ -390,6 +398,7 @@ class OffloadViewModel: ObservableObject {
         let shouldSkip = skipExistingFiles
         let mode = duplicateMode
         let algorithm = hashAlgorithm
+        let depth = verifyDepth
 
         isPreparing = true
         preparationMessage = mode == .storedHash
@@ -425,20 +434,37 @@ class OffloadViewModel: ObservableObject {
                     continue
                 }
 
-                // A hash stored at the original offload is proof the copy was
-                // verified then, so nothing needs hashing on this run.
+                // Hash the card file and compare it with the hash recorded at
+                // the original offload. In full mode, hash the destination copy
+                // too and require all three values to agree.
                 if let stored = existing.storedHash {
                     let storedAlgorithm = existing.storedHashAlgorithm ?? algorithm
-                    skippedResults.append(OffloadResult(
-                        fileName: source.relativePath,
-                        success: true,
-                        fileSize: source.size,
-                        hash: stored,
-                        algorithm: storedAlgorithm,
-                        error: nil,
-                        wasSkipped: true,
-                        skipDetail: "Already offloaded — verified by stored \(storedAlgorithm.rawValue)"
-                    ))
+                    do {
+                        let sourceHash = try await self.hashFile(at: source.url, algorithm: storedAlgorithm)
+                        var matches = sourceHash == stored
+                        if matches, depth == .full {
+                            let destHash = try await self.hashFile(at: existing.url, algorithm: storedAlgorithm)
+                            matches = destHash == sourceHash
+                        }
+                        if matches {
+                            skippedResults.append(OffloadResult(
+                                fileName: source.relativePath,
+                                success: true,
+                                fileSize: source.size,
+                                hash: sourceHash,
+                                algorithm: storedAlgorithm,
+                                error: nil,
+                                wasSkipped: true,
+                                skipDetail: depth == .full
+                                    ? "Already offloaded — source and copy matched stored \(storedAlgorithm.rawValue)"
+                                    : "Already offloaded — source matched stored \(storedAlgorithm.rawValue)"
+                            ))
+                        } else {
+                            pendingSources.append(source)
+                        }
+                    } catch {
+                        pendingSources.append(source)
+                    }
                     continue
                 }
 

@@ -28,8 +28,8 @@ targets:
       properties:
         CFBundleName: DJI Offloader
         CFBundleDisplayName: DJI Camera Offloader
-        CFBundleShortVersionString: "1.7"
-        CFBundleVersion: "8"
+        CFBundleShortVersionString: "1.8"
+        CFBundleVersion: "9"
 
 schemes:
   DJIOffloader:
