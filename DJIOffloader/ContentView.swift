@@ -209,7 +209,7 @@ struct ContentView: View {
             }
 
             if viewModel.skipExistingFiles && viewModel.duplicateMode == .storedHash {
-                Text("Files with a stored \(viewModel.hashAlgorithm.rawValue) hash skip instantly. Files without one will be hashed once, verified, and given a hash for future runs.")
+                Text("Any stored hash skips instantly, even from a different algorithm. Files without one are hashed once with \(viewModel.hashAlgorithm.rawValue), verified, and given a hash for future runs.")
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }

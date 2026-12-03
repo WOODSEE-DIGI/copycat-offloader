@@ -66,6 +66,7 @@ private struct DestinationEntry: Sendable {
     let url: URL
     let size: Int64
     let storedHash: String?
+    let storedHashAlgorithm: HashAlgorithm?
 }
 
 /// A fast, name + size lookup of files that already exist in the destination.
@@ -98,8 +99,13 @@ private struct DestinationIndex {
             let extensionLower = fileURL.pathExtension.lowercased()
             guard !HashAlgorithm.allCases.contains(where: { $0.sidecarExtension == extensionLower }) else { continue }
             let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init) ?? 0
-            let hash = readHashes ? readStoredHash(for: fileURL, algorithm: algorithm) : nil
-            entries.append(DestinationEntry(url: fileURL, size: size, storedHash: hash))
+            let proof = readHashes ? readAnyStoredHash(for: fileURL, preferring: algorithm) : nil
+            entries.append(DestinationEntry(
+                url: fileURL,
+                size: size,
+                storedHash: proof?.hash,
+                storedHashAlgorithm: proof?.algorithm
+            ))
         }
         return DestinationIndex(entries: entries)
     }
@@ -123,6 +129,19 @@ private func readStoredHash(for file: URL, algorithm: HashAlgorithm) -> String? 
     guard let text = try? String(contentsOf: storedHashURL(for: file, algorithm: algorithm), encoding: .utf8) else { return nil }
     let hash = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     return hash.count == algorithm.hexLength && hash.allSatisfy(\.isHexDigit) ? hash : nil
+}
+
+/// A hash recorded by *any* algorithm is proof that the file was verified at
+/// its original offload, so switching algorithms never loses the dedupe fast
+/// path. Prefer the currently selected algorithm when more than one exists.
+private func readAnyStoredHash(for file: URL, preferring algorithm: HashAlgorithm) -> (hash: String, algorithm: HashAlgorithm)? {
+    let ordered = [algorithm] + HashAlgorithm.allCases.filter { $0 != algorithm }
+    for candidate in ordered {
+        if let hash = readStoredHash(for: file, algorithm: candidate) {
+            return (hash, candidate)
+        }
+    }
+    return nil
 }
 
 private func writeStoredHash(_ hash: String, for file: URL, algorithm: HashAlgorithm) {
@@ -409,15 +428,16 @@ class OffloadViewModel: ObservableObject {
                 // A hash stored at the original offload is proof the copy was
                 // verified then, so nothing needs hashing on this run.
                 if let stored = existing.storedHash {
+                    let storedAlgorithm = existing.storedHashAlgorithm ?? algorithm
                     skippedResults.append(OffloadResult(
                         fileName: source.relativePath,
                         success: true,
                         fileSize: source.size,
                         hash: stored,
-                        algorithm: algorithm,
+                        algorithm: storedAlgorithm,
                         error: nil,
                         wasSkipped: true,
-                        skipDetail: "Already offloaded — verified by stored \(algorithm.rawValue)"
+                        skipDetail: "Already offloaded — verified by stored \(storedAlgorithm.rawValue)"
                     ))
                     continue
                 }
