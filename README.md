@@ -107,7 +107,14 @@ Signing uses Automatic code signing with team `3BMZ2ULZ54` and the Hardened Runt
 
 ## App icon
 
-The app icon is generated from `DJI-Camera-Offloader-Icon square.png` into `DJIOffloader/Assets.xcassets/AppIcon.appiconset/`. If you replace the source artwork, regenerate the icon sizes (for example with `sips`) and run `xcodegen generate` again.
+The bundled icon is `DJIOffloader/AppIcon.icns`, built with `iconutil` from the ten PNGs in `IconSource/` (all sizes, 16px through 1024px). If you replace the source artwork, regenerate the PNGs and then run:
+
+```bash
+./scripts/build-appicon.sh
+xcodegen generate
+```
+
+Xcode's asset catalog compiler only emitted four icon sizes for this project, so the app references the complete `.icns` directly via `CFBundleIconFile` rather than an asset catalog app icon. This is what the Dock, Finder and the About panel display.
 
 ## License
 
