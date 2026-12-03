@@ -51,7 +51,7 @@ Signing uses Automatic code signing with team `3BMZ2ULZ54` and the Hardened Runt
 
 ## App icon
 
-The icon features Sudo and Echo. The master artwork is `IconSource/CopyCat-Offloader-Icon.png`. The bundled icon is `CopyCatOffloader/AppIcon.icns`, built with `iconutil` from the ten size-specific PNGs in `IconSource/` (16px through 1024px). After changing the artwork, regenerate the size PNGs and then run:
+The icon features Sudo and Echo. The master artwork is `IconSource/CopyCat-Offloader-Icon.png`, and a transparent cutout of both cats is kept in `Artwork/Sudo-and-Echo-cutout.png` for future use. The app header uses the single-cat cutout in `CopyCatOffloader/HeaderCat.png`. The bundled icon is `CopyCatOffloader/AppIcon.icns`, built with `iconutil` from the ten size-specific PNGs in `IconSource/` (16px through 1024px). After changing the artwork, regenerate the size PNGs and then run:
 
 ```bash
 ./scripts/build-appicon.sh
