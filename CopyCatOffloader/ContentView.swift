@@ -54,11 +54,24 @@ struct ContentView: View {
         }
     }
 
+    private var headerCatImage: NSImage? {
+        guard let url = Bundle.main.url(forResource: "HeaderCat", withExtension: "png") else { return nil }
+        return NSImage(contentsOf: url)
+    }
+
     private var headerView: some View {
         VStack(spacing: 8) {
-            Image(systemName: "camera.fill")
-                .font(.system(size: 48))
-                .foregroundColor(.blue)
+            if let cat = headerCatImage {
+                Image(nsImage: cat)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 60)
+                    .shadow(radius: 2)
+            } else {
+                Image(systemName: "camera.fill")
+                    .font(.system(size: 48))
+                    .foregroundColor(.blue)
+            }
 
             Text("CopyCat Offloader")
                 .font(.title2)

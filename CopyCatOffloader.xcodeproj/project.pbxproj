@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		31C30E2F296C5C5C18D5FD6B /* HeaderCat.png in Resources */ = {isa = PBXBuildFile; fileRef = B77771488C52977A181396D6 /* HeaderCat.png */; };
 		524D8ABD9C1488F6D461604A /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F982761598DBDF7A58C8F1E /* AppDelegate.swift */; };
 		52AC58093D22781F5FECDDCB /* CopyCatOffloaderApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FA9D23EE38FD20BB21C91FE /* CopyCatOffloaderApp.swift */; };
 		6599FB347E446B4E62DA185C /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5721DCAB29E82A0C65C32D78 /* ContentView.swift */; };
@@ -24,6 +25,7 @@
 		5D6BA99369D28E585BB5C6AF /* CopyCatOffloader.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CopyCatOffloader.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9BE3D06642A5A323AD13C7A3 /* OffloadViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OffloadViewModel.swift; sourceTree = "<group>"; };
 		9FF346D486C59AAF045CC108 /* FileItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileItem.swift; sourceTree = "<group>"; };
+		B77771488C52977A181396D6 /* HeaderCat.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = HeaderCat.png; sourceTree = "<group>"; };
 		F975D7F05B7016C0C6B3D504 /* XXHash64.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XXHash64.swift; sourceTree = "<group>"; };
 		FC18066ACFC2C3CCF7D461FB /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -45,6 +47,7 @@
 				5721DCAB29E82A0C65C32D78 /* ContentView.swift */,
 				0FA9D23EE38FD20BB21C91FE /* CopyCatOffloaderApp.swift */,
 				9FF346D486C59AAF045CC108 /* FileItem.swift */,
+				B77771488C52977A181396D6 /* HeaderCat.png */,
 				FC18066ACFC2C3CCF7D461FB /* Info.plist */,
 				9BE3D06642A5A323AD13C7A3 /* OffloadViewModel.swift */,
 				F975D7F05B7016C0C6B3D504 /* XXHash64.swift */,
@@ -121,6 +124,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AD073652C39DBBA7E3215700 /* AppIcon.icns in Resources */,
+				31C30E2F296C5C5C18D5FD6B /* HeaderCat.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

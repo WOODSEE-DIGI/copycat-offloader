@@ -28,8 +28,8 @@ targets:
         CFBundleName: CopyCat Offloader
         CFBundleDisplayName: CopyCat Offloader
         CFBundleIconFile: AppIcon.icns
-        CFBundleShortVersionString: "2.0"
-        CFBundleVersion: "12"
+        CFBundleShortVersionString: "2.0.1"
+        CFBundleVersion: "13"
 
 schemes:
   CopyCatOffloader:
