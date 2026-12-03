@@ -1,12 +1,12 @@
 //
-//  DJIOffloaderApp.swift
-//  DJIOffloader
+//  CopyCatOffloaderApp.swift
+//  CopyCat Offloader
 //
 
 import SwiftUI
 
 @main
-struct DJIOffloaderApp: App {
+struct CopyCatOffloaderApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()

@@ -1,6 +1,6 @@
 //
 //  AppDelegate.swift
-//  DJI Offloader
+//  CopyCat Offloader
 //
 
 import Cocoa

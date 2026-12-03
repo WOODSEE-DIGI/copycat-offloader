@@ -6,12 +6,12 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCES="$ROOT/IconSource"
-OUTPUT="$ROOT/DJIOffloader/AppIcon.icns"
+OUTPUT="$ROOT/CopyCatOffloader/AppIcon.icns"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 mkdir -p "$TMP/AppIcon.iconset"
-cp "$SOURCES"/*.png "$TMP/AppIcon.iconset/"
+cp "$SOURCES"/icon_*.png "$TMP/AppIcon.iconset/"
 iconutil --convert icns --output "$OUTPUT" "$TMP/AppIcon.iconset"
 
 echo "Rebuilt $OUTPUT"

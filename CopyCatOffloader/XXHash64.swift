@@ -1,6 +1,6 @@
 //
 //  XXHash64.swift
-//  DJIOffloader
+//  CopyCatOffloader
 //
 
 import Foundation

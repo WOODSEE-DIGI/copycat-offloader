@@ -1,6 +1,6 @@
 //
 //  OffloadViewModel.swift
-//  DJIOffloader
+//  CopyCatOffloader
 //
 
 import SwiftUI
@@ -252,7 +252,7 @@ class OffloadViewModel: ObservableObject {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.message = "Select a folder containing DJI footage (all files inside are included)"
+        panel.message = "Select a folder containing media files (all files inside are included)"
 
         guard panel.runModal() == .OK, let folder = panel.url else { return }
 

@@ -1,6 +1,6 @@
 //
 //  ContentView.swift
-//  DJIOffloader
+//  CopyCatOffloader
 //
 
 import SwiftUI
@@ -42,7 +42,7 @@ struct ContentView: View {
                 }
                 .padding()
             }
-            .navigationTitle("DJI Camera Offloader")
+            .navigationTitle("CopyCat Offloader")
             .frame(minWidth: 650, minHeight: 750)
             .onAppear {
                 viewModel.loadRecentDestinations()
@@ -60,7 +60,7 @@ struct ContentView: View {
                 .font(.system(size: 48))
                 .foregroundColor(.blue)
 
-            Text("DJI Camera Offloader")
+            Text("CopyCat Offloader")
                 .font(.title2)
                 .fontWeight(.semibold)
 

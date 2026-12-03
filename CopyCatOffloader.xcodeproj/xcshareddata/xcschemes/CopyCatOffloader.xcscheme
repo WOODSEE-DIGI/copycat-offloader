@@ -15,10 +15,10 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "DAD92057996F302AB978F2ED"
-               BuildableName = "DJIOffloader.app"
-               BlueprintName = "DJIOffloader"
-               ReferencedContainer = "container:DJIOffloader.xcodeproj">
+               BlueprintIdentifier = "4DF3ED21A4950160E1D9A920"
+               BuildableName = "CopyCatOffloader.app"
+               BlueprintName = "CopyCatOffloader"
+               ReferencedContainer = "container:CopyCatOffloader.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -32,10 +32,10 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "DAD92057996F302AB978F2ED"
-            BuildableName = "DJIOffloader.app"
-            BlueprintName = "DJIOffloader"
-            ReferencedContainer = "container:DJIOffloader.xcodeproj">
+            BlueprintIdentifier = "4DF3ED21A4950160E1D9A920"
+            BuildableName = "CopyCatOffloader.app"
+            BlueprintName = "CopyCatOffloader"
+            ReferencedContainer = "container:CopyCatOffloader.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
@@ -55,10 +55,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "DAD92057996F302AB978F2ED"
-            BuildableName = "DJIOffloader.app"
-            BlueprintName = "DJIOffloader"
-            ReferencedContainer = "container:DJIOffloader.xcodeproj">
+            BlueprintIdentifier = "4DF3ED21A4950160E1D9A920"
+            BuildableName = "CopyCatOffloader.app"
+            BlueprintName = "CopyCatOffloader"
+            ReferencedContainer = "container:CopyCatOffloader.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
       <CommandLineArguments>
@@ -74,10 +74,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "DAD92057996F302AB978F2ED"
-            BuildableName = "DJIOffloader.app"
-            BlueprintName = "DJIOffloader"
-            ReferencedContainer = "container:DJIOffloader.xcodeproj">
+            BlueprintIdentifier = "4DF3ED21A4950160E1D9A920"
+            BuildableName = "CopyCatOffloader.app"
+            BlueprintName = "CopyCatOffloader"
+            ReferencedContainer = "container:CopyCatOffloader.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
       <CommandLineArguments>

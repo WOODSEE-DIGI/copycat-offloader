@@ -2,14 +2,14 @@
 import PackageDescription
 
 let package = Package(
-    name: "DJIOffloader",
+    name: "CopyCatOffloader",
     platforms: [
         .macOS(.v14)
     ],
     targets: [
         .executableTarget(
-            name: "DJIOffloader",
-            path: "DJIOffloader"
+            name: "CopyCatOffloader",
+            path: "CopyCatOffloader"
         )
     ]
 )

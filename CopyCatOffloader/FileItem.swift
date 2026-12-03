@@ -1,6 +1,6 @@
 //
 //  FileItem.swift
-//  DJIOffloader
+//  CopyCatOffloader
 //
 
 import Foundation

@@ -1,4 +1,4 @@
-name: DJIOffloader
+name: CopyCatOffloader
 options:
   bundleIdPrefix: com.woodseedigi
   deploymentTarget:
@@ -7,14 +7,14 @@ options:
   generateEmptyDirectories: true
 
 targets:
-  DJIOffloader:
+  CopyCatOffloader:
     type: application
     platform: macOS
     sources:
-      - path: DJIOffloader
+      - path: CopyCatOffloader
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.woodseedigi.djioffloader
+        PRODUCT_BUNDLE_IDENTIFIER: com.woodseedigi.copycatoffloader
         INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.utilities"
         INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright 2026 woodsee (WOODSEE-DIGI)"
         MACOSX_DEPLOYMENT_TARGET: "14.0"
@@ -23,19 +23,19 @@ targets:
         DEVELOPMENT_TEAM: 3BMZ2ULZ54
         ENABLE_HARDENED_RUNTIME: YES
     info:
-      path: DJIOffloader/Info.plist
+      path: CopyCatOffloader/Info.plist
       properties:
-        CFBundleName: DJI Offloader
-        CFBundleDisplayName: DJI Camera Offloader
+        CFBundleName: CopyCat Offloader
+        CFBundleDisplayName: CopyCat Offloader
         CFBundleIconFile: AppIcon.icns
-        CFBundleShortVersionString: "1.9.1"
-        CFBundleVersion: "11"
+        CFBundleShortVersionString: "2.0"
+        CFBundleVersion: "12"
 
 schemes:
-  DJIOffloader:
+  CopyCatOffloader:
     build:
       targets:
-        DJIOffloader: all
+        CopyCatOffloader: all
     run:
       config: Debug
     profile:
